@@ -29,9 +29,27 @@ def init_database():
     conn = get_connection()
     cursor = conn.cursor()
 
+    # Accounts table — stores WritersLab login credentials and notification settings
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS accounts (
+            id              INT AUTO_INCREMENT PRIMARY KEY,
+            email           VARCHAR(255) UNIQUE NOT NULL,
+            password        VARCHAR(255) NOT NULL,
+            telegram_chat_id VARCHAR(50),
+            telegram_bot_token VARCHAR(100),
+            whatsapp_phone  VARCHAR(50),
+            whatsapp_api_key VARCHAR(100),
+            is_active       BOOLEAN DEFAULT TRUE,
+            created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    """)
+
     # Orders table — stores all discovered and bid orders
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS orders (
+            account_id      INT,
+            FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE,
             id              INT AUTO_INCREMENT PRIMARY KEY,
             order_id        VARCHAR(50) UNIQUE NOT NULL,
             topic           TEXT,
@@ -165,6 +183,9 @@ def update_order_status(order_id: str, status: str, **kwargs):
         if 'confirmed_time' in kwargs:
             set_clauses.append("confirmed_time = %s")
             values.append(kwargs['confirmed_time'])
+        if 'account_id' in kwargs:
+            set_clauses.append("account_id = %s")
+            values.append(kwargs['account_id'])
 
         values.append(order_id)
         sql = f"UPDATE orders SET {', '.join(set_clauses)} WHERE order_id = %s"
@@ -246,5 +267,45 @@ def log_agent_event(event_type: str, message: str):
     cursor.execute("""
         INSERT INTO agent_log (event_type, message) VALUES (%s, %s)
     """, (event_type, message))
+    cursor.close()
+    conn.close()
+
+# ─── Account Operations ──────────────────────────────────────────────────────
+
+def add_account(email, password, telegram_chat_id=None, telegram_bot_token=None, whatsapp_phone=None, whatsapp_api_key=None):
+    """Add a new WritersLab account to the database."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO accounts (email, password, telegram_chat_id, telegram_bot_token, whatsapp_phone, whatsapp_api_key)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE 
+            password=%s, telegram_chat_id=%s, telegram_bot_token=%s, whatsapp_phone=%s, whatsapp_api_key=%s
+        """, (email, password, telegram_chat_id, telegram_bot_token, whatsapp_phone, whatsapp_api_key,
+              password, telegram_chat_id, telegram_bot_token, whatsapp_phone, whatsapp_api_key))
+        return True
+    except Exception as e:
+        logger.error(f"Error adding account {email}: {e}")
+        return False
+    finally:
+        cursor.close()
+        conn.close()
+
+def get_active_accounts():
+    """Retrieve all active WritersLab accounts."""
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM accounts WHERE is_active = TRUE")
+    results = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return results
+
+def deactivate_account(email):
+    """Deactivate a WritersLab account."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE accounts SET is_active = FALSE WHERE email = %s", (email,))
     cursor.close()
     conn.close()

@@ -141,12 +141,12 @@ def _format_html_email(order: dict, event: str) -> str:
 
 # ─── Telegram ─────────────────────────────────────────────────────────────────
 
-def send_telegram(order: dict, event: str) -> bool:
+def send_telegram(order: dict, event: str, account_data: dict = None) -> bool:
     """Send a Telegram message via Bot API."""
-    token = Config.TELEGRAM_BOT_TOKEN
-    chat_id = Config.TELEGRAM_CHAT_ID
+    token = (account_data.get('telegram_bot_token') if account_data else None) or Config.TELEGRAM_BOT_TOKEN
+    chat_id = (account_data.get('telegram_chat_id') if account_data else None) or Config.TELEGRAM_CHAT_ID
 
-    if not token or token == "YOUR_TELEGRAM_BOT_TOKEN":
+    if not token or token in ("YOUR_TELEGRAM_BOT_TOKEN", ""):
         logger.warning("Telegram bot token not configured.")
         return False
 
@@ -179,16 +179,14 @@ def send_telegram(order: dict, event: str) -> bool:
 
 # ─── WhatsApp via CallMeBot ───────────────────────────────────────────────────
 
-def send_whatsapp(order: dict, event: str) -> bool:
+def send_whatsapp(order: dict, event: str, account_data: dict = None) -> bool:
     """
     Send a WhatsApp message via CallMeBot API.
-    The user must first send 'I allow callmebot to send me messages' to
-    +34 644 59 72 87 on WhatsApp to activate the service and receive an API key.
     """
-    phone   = Config.CALLMEBOT_PHONE
-    api_key = Config.CALLMEBOT_API_KEY
+    phone   = (account_data.get('whatsapp_phone') if account_data else None) or Config.CALLMEBOT_PHONE
+    api_key = (account_data.get('whatsapp_api_key') if account_data else None) or Config.CALLMEBOT_API_KEY
 
-    if not api_key or api_key == "YOUR_CALLMEBOT_API_KEY":
+    if not api_key or api_key in ("YOUR_CALLMEBOT_API_KEY", ""):
         logger.warning("CallMeBot API key not configured. Skipping WhatsApp notification.")
         return False
 
@@ -261,24 +259,24 @@ def send_email(order: dict, event: str) -> bool:
 
 # ─── Unified Notifier ─────────────────────────────────────────────────────────
 
-def notify_bid_placed(order: dict):
+def notify_bid_placed(order: dict, account_data: dict = None):
     """Send notifications when a bid is placed."""
     event = "BID PLACED"
-    send_telegram(order, event)
+    send_telegram(order, event, account_data)
 
 
-def notify_confirmation_pending(order: dict):
+def notify_confirmation_pending(order: dict, account_data: dict = None):
     """Send notifications when an order moves to Confirmation Pending."""
     event = "CONFIRMATION PENDING — Action Required"
-    send_telegram(order, event)
-    send_whatsapp(order, event)
+    send_telegram(order, event, account_data)
+    send_whatsapp(order, event, account_data)
 
 
-def notify_order_confirmed(order: dict):
+def notify_order_confirmed(order: dict, account_data: dict = None):
     """Send all notifications when an order is confirmed and moved to Current Orders."""
     event = "ORDER CONFIRMED — Now in Current Orders"
-    send_telegram(order, event)
-    send_whatsapp(order, event)
+    send_telegram(order, event, account_data)
+    send_whatsapp(order, event, account_data)
     send_email(order, event)
 
 

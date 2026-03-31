@@ -31,12 +31,16 @@ class WritersLabAgent:
     scans available orders, places bids, and confirms assignments.
     """
 
-    def __init__(self):
+    def __init__(self, account_data):
+        self.account_data = account_data
         self.driver = None
         self.wait = None
         self.is_logged_in = False
         self.bid_count = 0
         self.confirm_count = 0
+        self.account_id = account_data['id']
+        self.email = account_data['email']
+        self.password = account_data['password']
 
     # ─── Driver Management ────────────────────────────────────────────────────
 
@@ -110,12 +114,12 @@ class WritersLabAgent:
                 EC.visibility_of_element_located((By.ID, "login_email"))
             )
             email_field.clear()
-            email_field.send_keys(Config.WL_EMAIL)
+            email_field.send_keys(self.email)
 
             # Fill password
             pass_field = self.driver.find_element(By.ID, "login_password")
             pass_field.clear()
-            pass_field.send_keys(Config.WL_PASSWORD)
+            pass_field.send_keys(self.password)
 
             # Click LOGIN
             submit_btn = self.driver.find_element(By.ID, "login_Login")
@@ -409,7 +413,8 @@ class WritersLabAgent:
                 db.update_order_status(
                     order_id, 'bid_placed',
                     bid_message=bid_message,
-                    bid_time=datetime.now()
+                    bid_time=datetime.now(),
+                    account_id=self.account_id
                 )
                 return True
             else:
@@ -514,7 +519,7 @@ class WritersLabAgent:
     def _post_confirm(self, order_id: str):
         """Update DB and log after successful confirmation."""
         db.log_bid_attempt(order_id, 'confirm', True)
-        db.update_order_status(order_id, 'confirmed', confirmed_time=datetime.now())
+        db.update_order_status(order_id, 'confirmed', confirmed_time=datetime.now(), account_id=self.account_id)
         self.confirm_count += 1
 
     # ─── Current Orders ───────────────────────────────────────────────────────
