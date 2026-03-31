@@ -1,0 +1,17 @@
+[Unit]
+Description=WritersLab Bidding Agent
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/writerslab-bidding-agent
+ExecStart=/bin/bash /home/ubuntu/writerslab-bidding-agent/start_agent.sh
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/ubuntu/writerslab-bidding-agent/logs/service.log
+StandardError=append:/home/ubuntu/writerslab-bidding-agent/logs/service.log
+
+[Install]
+WantedBy=multi-user.target
