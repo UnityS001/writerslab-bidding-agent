@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WritersLab Bidding Agent</title>
+    <link rel="stylesheet" href="css/popup.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 WritersLab Agent</h1>
+            <p class="status" id="status">Checking status...</p>
+        </div>
+
+        <div class="stats">
+            <div class="stat-box">
+                <span class="stat-label">Active Accounts</span>
+                <span class="stat-value" id="active-accounts">-</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Total Bids</span>
+                <span class="stat-value" id="total-bids">-</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Confirmed Orders</span>
+                <span class="stat-value" id="confirmed-orders">-</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Total Value</span>
+                <span class="stat-value" id="total-value">-</span>
+            </div>
+        </div>
+
+        <div class="accounts-section">
+            <h3>Accounts</h3>
+            <div id="accounts-list" class="accounts-list">
+                <p>Loading accounts...</p>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button id="refresh-btn" class="btn btn-primary">🔄 Refresh</button>
+            <button id="dashboard-btn" class="btn btn-secondary">📈 Full Dashboard</button>
+            <button id="settings-btn" class="btn btn-secondary">⚙️ Settings</button>
+        </div>
+
+        <div class="footer">
+            <p>Last updated: <span id="last-updated">-</span></p>
+        </div>
+    </div>
+
+    <script src="js/popup.js"></script>
+</body>
+</html>

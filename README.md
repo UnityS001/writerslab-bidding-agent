@@ -51,6 +51,48 @@ If you're on Windows, you can easily set up the agent by double-clicking:
 
 ## Setup (macOS/Linux)
 
+### 1. Unified Installer
+On macOS or Linux, you can easily set up the agent by running:
+```bash
+chmod +x install.sh
+./install.sh
+```
+This will:
+1.  **Check for Python 3**.
+2.  **Create a virtual environment (`venv`)**.
+3.  **Install all required libraries**.
+4.  **Create your `.env` configuration file**.
+
+---
+
+## Setup (Android - Termux)
+
+### 1. Installation
+To run the agent on your Android phone:
+1.  **Install Termux** from F-Droid or the Google Play Store.
+2.  **Run the installer**:
+    ```bash
+    pkg install curl -y
+    curl -O https://raw.githubusercontent.com/UnityS001/writerslab-bidding-agent/main/install_android_termux.sh
+    chmod +x install_android_termux.sh
+    ./install_android_termux.sh
+    ```
+
+---
+
+## Chrome Extension (Remote Monitoring)
+
+### 1. Installation
+Monitor your agent directly from your browser:
+1.  Open Chrome and go to `chrome://extensions/`.
+2.  Enable **"Developer mode"** (top right).
+3.  Click **"Load unpacked"** and select the `chrome-extension` folder in this project.
+4.  **Pin the extension** to your toolbar for quick access to real-time stats and account status.
+
+---
+
+## Setup (Manual)
+
 ### 1. Install Dependencies
 
 ```bash
