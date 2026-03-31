@@ -20,7 +20,8 @@ REM 2. Activate Virtual Environment and Run Agent
 echo [1/2] Activating virtual environment...
 call venv\Scripts\activate
 
-echo [2/2] Launching agent...
+echo [2/2] Launching API Server and Agent...
+start /b python api_server.py
 python agent.py
 
 echo.

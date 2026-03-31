@@ -19,7 +19,8 @@ fi
 
 # Keep the agent running — restart on crash
 while true; do
-    echo "[$(date)] Launching agent..." | tee -a "$LOG_FILE"
+    echo "[$(date)] Launching API Server and Agent..." | tee -a "$LOG_FILE"
+    python3 "$SCRIPT_DIR/api_server.py" &
     python3 "$SCRIPT_DIR/agent.py" 2>&1 | tee -a "$LOG_FILE"
     EXIT_CODE=$?
     echo "[$(date)] Agent exited with code $EXIT_CODE. Restarting in 10s..." | tee -a "$LOG_FILE"
