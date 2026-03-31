@@ -40,7 +40,16 @@ writerslab-bidding-agent/
 
 ---
 
-## Setup
+## Setup (Windows)
+
+### 1. One-Click Installer
+If you're on Windows, you can easily set up the agent by double-clicking:
+1.  **`install_windows.bat`**: This will automatically create a virtual environment, install Python requirements, and set up your `.env` configuration file.
+2.  **`run_agent.bat`**: Once installed, use this to start the agent anytime.
+
+---
+
+## Setup (macOS/Linux)
 
 ### 1. Install Dependencies
 
