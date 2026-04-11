@@ -1,166 +1,132 @@
 """
-WritersLab Bidding Agent - Main Runner (Multi-Account Support)
-Always-online loop that monitors orders for all active accounts.
+WritersLab Bidding Agent - Main Runner
+Manages multiple accounts and their bidding loops.
 """
 
 import time
 import logging
-import signal
+import threading
 import sys
 import os
 from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor
-
-from config import Config
 from browser_agent import WritersLabAgent
+from config import Config
 import database as db
-import notifier
 
-# ─── Logging Setup ────────────────────────────────────────────────────────────
-
+# Configure logging
 log_dir = os.path.join(os.path.dirname(__file__), 'logs')
 os.makedirs(log_dir, exist_ok=True)
 
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s [%(levelname)s] %(name)s (%(threadName)s): %(message)s',
+    format='%(asctime)s [%(levelname)s] [%(threadName)s] %(message)s',
     handlers=[
-        logging.FileHandler(os.path.join(log_dir, 'agent.log')),
-        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(os.path.join(log_dir, "agent.log")),
+        logging.StreamHandler(sys.stdout)
     ]
 )
 logger = logging.getLogger(__name__)
 
-
-class AccountAgent:
-    """Manages the bidding lifecycle for a single WritersLab account."""
-    
+class AccountRunner(threading.Thread):
+    """Individual thread runner for a single account"""
     def __init__(self, account_data):
+        super().__init__(name=f"Runner-{account_data['email']}")
         self.account_data = account_data
-        self.email = account_data['email']
         self.agent = WritersLabAgent(account_data)
-        self.known_current_orders = set()
-        self.known_pending_orders = set()
-        self.consecutive_errors = 0
+        self.running = True
 
-    def setup(self):
-        """Initialize browser and login."""
-        logger.info(f"[{self.email}] Starting account agent...")
-        self.agent.start()
-        if self.agent.is_logged_in:
-            self.known_current_orders = set(self.agent.get_current_orders())
-            self.known_pending_orders = set(self.agent.get_confirmation_pending_orders())
-            return True
-        return False
-
-    def run_cycle(self):
-        """Run a single check/bid/confirm cycle for this account."""
+    def run(self):
+        logger.info(f"Starting runner for {self.account_data['email']}")
         try:
-            if not self.agent.is_session_alive():
-                logger.warning(f"[{self.email}] Session expired — restarting...")
-                self.agent.restart()
-                if not self.agent.is_logged_in:
-                    return False
-
-            # 1. Handle Pending
-            pending = set(self.agent.get_confirmation_pending_orders())
-            new_pending = pending - self.known_pending_orders
-            for oid in new_pending:
-                order = db.get_order(oid) or {'order_id': oid}
-                db.update_order_status(oid, 'confirmation_pending', account_id=self.agent.account_id)
-                notifier.notify_confirmation_pending(order, self.account_data)
+            self.agent.start()
             
-            for oid in pending:
-                if self.agent.confirm_order(oid):
-                    order = db.get_order(oid) or {'order_id': oid}
-                    notifier.notify_order_confirmed(order, self.account_data)
-            self.known_pending_orders = pending
+            while self.running:
+                try:
+                    # 1. Ensure logged in
+                    if not self.agent.ensure_logged_in():
+                        logger.warning(f"Failed to ensure login for {self.account_data['email']}")
+                        time.sleep(60)
+                        continue
 
-            # 2. Handle Current
-            current = set(self.agent.get_current_orders())
-            new_current = current - self.known_current_orders
-            for oid in new_current:
-                order = db.get_order(oid) or self.agent.get_order_details(oid) or {'order_id': oid}
-                db.update_order_status(oid, 'current', account_id=self.agent.account_id)
-                notifier.notify_order_confirmed(order, self.account_data)
-            self.known_current_orders = current
+                    # 2. Check for confirmation pending
+                    self.agent.check_and_confirm_pending()
 
-            # 3. Handle Available
-            orders = self.agent.get_available_orders()
-            for o_sum in orders:
-                oid = o_sum['order_id']
-                if not db.order_exists(oid):
-                    details = self.agent.get_order_details(oid) or o_sum
-                    db.insert_order({**details, 'account_id': self.agent.account_id})
-                    if self.agent.place_bid(oid):
-                        notifier.notify_bid_placed(details, self.account_data)
-                        time.sleep(1)
+                    # 3. Get available orders
+                    orders = self.agent.get_available_orders()
+                    
+                    for order in orders:
+                        order_id = order['order_id']
+                        
+                        # Check if we already bid on this
+                        if not db.order_exists(order_id, self.account_data['id']):
+                            # Place bid
+                            success = self.agent.place_bid(order_id)
+                            if success:
+                                # Update DB with order info
+                                db.update_order_status(
+                                    order_id, 
+                                    'bid_placed', 
+                                    self.account_data['id'],
+                                    topic=order['topic'],
+                                    price=order['price'],
+                                    deadline=order['deadline'],
+                                    bid_time=datetime.now()
+                                )
+                                logger.info(f"Bid successfully placed on {order_id} for {self.account_data['email']}")
+                            
+                            # Pause between bids
+                            time.sleep(2)
 
-            self.consecutive_errors = 0
-            return True
+                    # 4. Wait for next cycle
+                    time.sleep(Config.SCAN_INTERVAL)
+
+                except Exception as e:
+                    logger.error(f"Error in account loop for {self.account_data['email']}: {e}")
+                    time.sleep(30)
 
         except Exception as e:
-            self.consecutive_errors += 1
-            logger.error(f"[{self.email}] Cycle error: {e}")
-            if self.consecutive_errors >= 3:
-                self.agent.restart()
-            return False
+            logger.critical(f"Fatal error for {self.account_data['email']}: {e}")
+        finally:
+            self.agent.stop()
 
     def stop(self):
-        self.agent.stop()
-
-
-class MultiAccountRunner:
-    """Orchestrates multiple AccountAgents."""
-
-    def __init__(self):
         self.running = False
-        self.account_agents = []
-        signal.signal(signal.SIGINT, self._shutdown)
-        signal.signal(signal.SIGTERM, self._shutdown)
 
-    def _shutdown(self, signum, frame):
-        logger.info("Shutdown signal received...")
-        self.running = False
-        for aa in self.account_agents:
-            aa.stop()
-        sys.exit(0)
-
-    def start(self):
-        db.init_database()
-        accounts = db.get_active_accounts()
-        
-        if not accounts:
-            logger.error("No active accounts found in database. Use setup_accounts.py first.")
-            return
-
-        logger.info(f"Starting agent for {len(accounts)} accounts...")
-        
-        for acc in accounts:
-            aa = AccountAgent(acc)
-            if aa.setup():
-                self.account_agents.append(aa)
-            else:
-                logger.error(f"Failed to initialize account: {acc['email']}")
-
-        if not self.account_agents:
-            logger.error("No accounts successfully logged in. Exiting.")
-            return
-
-        self.running = True
-        notifier.notify_agent_started()
-        
-        while self.running:
-            start_time = time.time()
+def main():
+    logger.info("=== WritersLab Bidding Agent Started ===")
+    db.init_database()
+    
+    active_runners = []
+    
+    try:
+        while True:
+            # Get latest active accounts from DB
+            accounts = db.get_active_accounts()
             
-            # Run cycles in parallel for speed
-            with ThreadPoolExecutor(max_workers=len(self.account_agents)) as executor:
-                executor.map(lambda aa: aa.run_cycle(), self.account_agents)
+            # Start runners for new accounts
+            current_emails = [r.account_data['email'] for r in active_runners if r.is_alive()]
+            for acc in accounts:
+                if acc['email'] not in current_emails:
+                    runner = AccountRunner(acc)
+                    runner.start()
+                    active_runners.append(runner)
+                    logger.info(f"New account runner started: {acc['email']}")
+
+            # Cleanup dead runners
+            active_runners = [r for r in active_runners if r.is_alive()]
             
-            elapsed = time.time() - start_time
-            sleep_time = max(5, Config.CHECK_INTERVAL - elapsed)
-            logger.info(f"All account cycles complete. Sleeping {sleep_time:.1f}s...")
-            time.sleep(sleep_time)
+            if not active_runners:
+                logger.warning("No active accounts found. Add accounts via setup_accounts.py")
+            
+            time.sleep(60) # Check for account updates every minute
+
+    except KeyboardInterrupt:
+        logger.info("Shutting down agent...")
+        for runner in active_runners:
+            runner.stop()
+        for runner in active_runners:
+            runner.join()
+        logger.info("Shutdown complete.")
 
 if __name__ == "__main__":
-    MultiAccountRunner().start()
+    main()
