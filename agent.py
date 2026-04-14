@@ -73,9 +73,13 @@ class AccountRunner(threading.Thread):
                                     bid_time=datetime.now()
                                 )
                                 logger.info(f"Bid successfully placed on {order_id} for {self.account_data['email']}")
+                                db.log_bid_attempt(order_id, 'bid', True, account_id=self.account_data['id'])
+                            else:
+                                # Log failed attempt so we don't spam it immediately
+                                db.log_bid_attempt(order_id, 'bid', False, "Failed to place bid", account_id=self.account_data['id'])
                             
                             # Pause between bids
-                            time.sleep(2)
+                            time.sleep(5)
 
                     # 4. Wait for next cycle
                     time.sleep(Config.SCAN_INTERVAL)
